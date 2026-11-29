@@ -341,3 +341,30 @@ reading. The tokens live in `src/styles.css`; use them by name (`text-ink`, `bg-
 - The core never learns about a module: if the core needs a branch for one module, the contract is
   missing something; extend the contract.
 - No secrets in the repo: `.env` is ignored, `.env.example` documents every variable.
+
+# openmemfs Blueprint
+
+## System Overview
+A single TanStack Start app over one Postgres. The browser editor, the REST API under `/api` and the MCP endpoint at `/mcp` all go through one Hono app (`src/server/app.ts`) and one service layer (`src/server/services`), so everything a person does in the UI an agent can do through MCP. Features beyond the core (history, links, suggestions, content editing) are modules registered in `src/modules`. There is no login: the request guard only admits loopback hosts unless `ALLOWED_HOSTS` says otherwise, and access control is left to whoever deploys it.
+
+## Subdirectories & System Boundaries
+- migrations: [./migrations/CLAUDE.md](./migrations/CLAUDE.md) - core SQL schema (files, categories, tags, colours, folders, trash).
+- src: [./src/CLAUDE.md](./src/CLAUDE.md) - the app: server, services, modules, routes, components and browser lib.
+
+## Global Invariants
+- Paths are absolute, at most 1024 characters, with no trailing `/` and no empty, `.` or `..` segment ([src/server/paths.ts:checkPath]); a path is unique only among live files ([migrations/0006_trash.sql:files_live_path]).
+- Modules write files only through the services passed in `ModuleContext.services`, never with their own SQL on `files` ([src/server/module.ts:ModuleContext]).
+- The array order of [src/modules/server.ts:serverModules] sets migration order (after the core) and the order of `afterWrite` hooks.
+- Domain errors map to HTTP status by code: `invalid` 400, `not_found` 404, `conflict` and `stale` 409 ([src/server/errors.ts:statusOf]).
+- A write that carries `if_revision` different from the current revision fails with `stale` ([src/server/services/files.ts:lock]).
+- `/organisation.md` cannot be moved, renamed or deleted, and is created from a template when missing ([src/server/services/files.ts:update|remove], [src/server/services/organisation.ts:read]).
+- Author is `user` when the request carries `X-Openmemfs: 1` (the browser client always sends it) and `agent` otherwise ([src/server/app.ts:createApp], [src/lib/api.ts:api]).
+
+## Global Side Effects
+- Postgres: tables `files`, `folders`, `tags`, `file_tags`, `folder_tags`, `categories`, `file_versions`, `suggestions_items` and the control table `openmemfs_migrations`, in `DATABASE_SCHEMA` (default `public`).
+- On the first request the server connects, applies pending migrations unless `MIGRATE_ON_START=false`, and seeds `/organisation.md` ([src/server/instance.ts:start]).
+- Structural writes take `pg_advisory_xact_lock(4206573354)`; migrations take `pg_advisory_xact_lock(4206573353)`.
+- The browser stores UI preferences in localStorage (`theme`, `sidebar-width`, `sidebar-collapsed`, `content-mode`).
+
+## System Verification
+- Run: `bun run check` (`tsc --noEmit && bun test`; database tests need a reachable Postgres, see Commands above).
