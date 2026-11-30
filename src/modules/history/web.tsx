@@ -7,7 +7,8 @@ import type { TabProps, WebModule } from '#/lib/module'
 interface VersionEntry {
   version: number
   path: string
-  author: 'user' | 'agent'
+  /** 'user', 'agent' or the caller a module names (server `Author`, any string). */
+  author: string
   message: string | null
   size: number
   created_at: string
