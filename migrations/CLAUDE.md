@@ -10,6 +10,7 @@ Hand-written core SQL migrations, applied once each and in file order by `src/se
 - [0004_colors.sql] `color` on `tags` and `categories`.
 - [0005_folders.sql] table `folders` (empty folders created explicitly; `path` is the pk).
 - [0006_trash.sql] `files.deleted_at`, drops `files_path_key`, adds `files_live_path` and `files_trash`.
+- [0007_hidden_tags.sql] `tags.hidden` (boolean, default false).
 
 ## Invariants
 - [0001_files.sql:files_path_shape] `files.path` matches `^/[^/]` and does not end with `/`; [files_metadata_object] metadata is a JSON object; revision defaults to 1.

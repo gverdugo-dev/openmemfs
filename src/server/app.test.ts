@@ -333,6 +333,82 @@ describe.skipIf(!url)('the API', () => {
     expect(rules.value).toMatchObject({ path: '/organisation.md', seeded: true })
   })
 
+  test('a hidden tag hides what carries it unless asked for', async () => {
+    await call('POST', '/files', { path: '/work/old/card.md', content: 'closed company' })
+    await call('POST', '/files', { path: '/work/old/clients/acme.md', content: 'closed client' })
+    await call('POST', '/files', { path: '/work/new/card.md', content: 'current company' })
+    const loose = await json(await call('POST', '/files', { path: '/notes/stale.md', content: 'closed idea' }))
+    await call('POST', '/folders', { path: '/archive/' })
+    await call('POST', '/folders/tags', { folder: '/work/old/', tag: 'legacy' })
+    await call('POST', '/folders/tags', { folder: '/archive/', tag: 'legacy' })
+    await call('POST', `/files/${loose.body.id}/tags`, { tag: 'legacy' })
+    const paths = async (q: string) => (await json(await call('GET', `/files?${q}`))).body.map((e: { path: string }) => e.path)
+
+    // A tag hides nothing until it is marked hidden.
+    expect(await paths('q=closed')).toHaveLength(3)
+    expect((await json(await call('PATCH', '/tags/legacy', { hidden: true }))).body.hidden).toBe(true)
+    expect((await call('PATCH', '/tags/legacy', { hidden: 'yes' })).status).toBe(400)
+
+    expect(await paths('')).toEqual(['/work/new/card.md'])
+    expect(await paths('hidden=true')).toHaveLength(4)
+    expect(await paths('q=closed&hidden=true')).toHaveLength(3)
+    // Asking for the hidden folder or the hidden tag is asking for what it hides.
+    expect(await paths('prefix=/work/old/')).toEqual(['/work/old/card.md', '/work/old/clients/acme.md'])
+    expect(await paths('tag=legacy')).toHaveLength(3)
+
+    const folders = (await json(await call('GET', '/folders'))).body
+    expect(folders).toEqual(['/work/', '/work/new/'])
+    expect((await json(await call('GET', '/folders?hidden=true'))).body).toContain('/archive/')
+
+    const tree = (await json(await call('GET', '/folders/tree'))).body
+    expect(tree.files).toBe(1)
+    expect(tree.folders.map((f: { path: string }) => f.path)).toEqual(['/work/'])
+    expect((await json(await call('GET', '/folders/tree?hidden=true'))).body.files).toBe(4)
+
+    const work = (await json(await call('GET', '/folders/contents?path=/work/'))).body
+    expect(work.folders.map((f: { path: string }) => f.path)).toEqual(['/work/new/'])
+    // Opening a hidden folder shows what is in it.
+    const old = (await json(await call('GET', '/folders/contents?path=/work/old/'))).body
+    expect(old.folders.map((f: { path: string }) => f.path)).toEqual(['/work/old/clients/'])
+    expect(old.files.map((f: { path: string }) => f.path)).toEqual(['/work/old/card.md'])
+
+    // Hiding is not access control: a hidden file reads and writes by its path.
+    expect((await call('GET', '/files/by-path?path=/notes/stale.md')).status).toBe(200)
+    expect((await call('PUT', '/files/by-path', { path: '/notes/stale.md', content: 'still here' })).status).toBe(200)
+    expect((await json(await call('GET', '/tags'))).body[0]).toMatchObject({ name: 'legacy', hidden: true })
+  })
+
+  test('MCP tools leave hidden files out unless include_hidden', async () => {
+    const rpc = (method: string, params: unknown) =>
+      app.request('http://localhost/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      })
+    const callTool = async (name: string, args: unknown) => {
+      const { result } = (await (await rpc('tools/call', { name, arguments: args })).json()) as any
+      return JSON.parse(result.content[0].text)
+    }
+    await callTool('create_file', { path: '/old/a.md', content: 'gone' })
+    await callTool('create_file', { path: '/new/b.md', content: 'here' })
+    await callTool('create_tag', { name: 'legacy', hidden: true })
+    await callTool('tag_folder', { folder: '/old/', tag: 'legacy' })
+    const paths = (entries: { path: string }[]) => entries.map((e) => e.path)
+
+    expect(paths(await callTool('list_files', {}))).toEqual(['/new/b.md'])
+    expect(paths(await callTool('list_files', { include_hidden: true }))).toEqual(['/new/b.md', '/old/a.md'])
+    expect(await callTool('search_files', { query: 'gone' })).toEqual([])
+    expect(paths(await callTool('search_files', { query: 'gone', include_hidden: true }))).toEqual(['/old/a.md'])
+    expect(await callTool('list_folders', {})).toEqual(['/new/'])
+    expect(await callTool('list_folders', { include_hidden: true })).toEqual(['/new/', '/old/'])
+    expect((await callTool('get_tree', {})).files).toBe(1)
+    expect((await callTool('get_tree', { include_hidden: true })).files).toBe(2)
+    expect(paths((await callTool('list_folder', {})).folders)).toEqual(['/new/'])
+    expect(paths((await callTool('list_folder', { include_hidden: true })).folders)).toEqual(['/new/', '/old/'])
+    expect((await callTool('update_tag', { name: 'legacy', hidden: false })).hidden).toBe(false)
+    expect(paths(await callTool('list_files', {}))).toEqual(['/new/b.md', '/old/a.md'])
+  })
+
   test('search finds every word, in names, whole paths or content', async () => {
     await call('POST', '/files', { path: '/projects/zeporro/ideas.md', content: 'A burger with legs walks into town' })
     await call('POST', '/files', { path: '/notes/burger.md', content: 'nothing here' })

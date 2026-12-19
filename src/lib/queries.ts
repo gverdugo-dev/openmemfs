@@ -1,8 +1,9 @@
 import { queryOptions } from '@tanstack/react-query'
 import { categories, type Filters, files, folders, tags, trash } from './api'
 
-/** Every file, without content: the sidebar tree. */
-export const filesQuery = queryOptions({ queryKey: ['files'], queryFn: () => files.list() })
+/** Every file, without content: the sidebar tree. What hidden tags hide only with `hidden`. */
+export const filesQuery = (hidden: boolean) =>
+  queryOptions({ queryKey: ['files', 'all', hidden], queryFn: () => files.list(hidden ? { hidden: 'true' } : {}) })
 
 /** The files that match some filters. Under ['files'], so every change to the list refreshes it. */
 export const searchQuery = (filters: Filters) =>
@@ -20,8 +21,12 @@ export const fileQuery = (path: string) =>
     refetchOnWindowFocus: false,
   })
 
-/** Every folder, empty ones included. Under ['files'], so it follows every change to the files. */
-export const foldersQuery = queryOptions({ queryKey: ['files', 'folders'], queryFn: folders.list })
+/**
+ * Every folder, empty ones included; what hidden tags hide only with `hidden`. Under ['files'],
+ * so it follows every change to the files.
+ */
+export const foldersQuery = (hidden: boolean) =>
+  queryOptions({ queryKey: ['files', 'folders', hidden], queryFn: () => folders.list(hidden) })
 
 export const tagsQuery = queryOptions({ queryKey: ['tags'], queryFn: tags.list })
 

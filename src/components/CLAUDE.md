@@ -4,7 +4,7 @@
 The React UI of the workspace: explorer sidebar, file and folder pages, search, organize (tags and categories), trash, guides and drag and drop. Components talk to the server only through [src/lib/api.ts](../lib/CLAUDE.md) and React Query.
 
 ## Interface
-- [Workspace.tsx:Workspace] uses `filesQuery` and `foldersQuery`; [Sidebar.tsx:Sidebar, treeOf] builds the folder tree.
+- [Workspace.tsx:Workspace] uses `filesQuery(showHidden)`, `foldersQuery(showHidden)` and `tagsQuery`; [Sidebar.tsx] shows the eye button (only when some tag is hidden) and dims hidden rows when they are shown; [Sidebar.tsx:Sidebar, treeOf] builds the folder tree.
 - [FilePage.tsx:FilePage] uses `fileQuery`; calls `files.update` (with `if_revision`), `files.setCategory`, `files.tag`, `files.untag`, `files.remove`; renders the module tabs.
 - [FolderPage.tsx:FolderPage] uses `folderTagsQuery`, `searchQuery({prefix})`, `foldersQuery`; calls `folders.tag`, `folders.untag`, `folders.remove`.
 - [ContextMenu.tsx:ContextMenuHost, contextMenuProps, renameKeyProps] delete, duplicate (`POST /files`) and open actions.
@@ -18,6 +18,7 @@ The React UI of the workspace: explorer sidebar, file and folder pages, search, 
 - [FilePage.tsx:organize] category and tag changes wait in the same queue though they do not move the revision.
 - [Move.tsx:useRelocate] refuses to move a folder inside itself; a no-op when the target equals the current path.
 - [Trash.tsx:Trash] a `conflict` on restore asks for another path and retries.
+- [FolderPage.tsx, Search.tsx] follow `useShowHidden`; a hidden folder that is opened lists its subfolders. [Organize.tsx] has the Hidden switch of each tag.
 - [SidebarLayout.tsx:clamp] sidebar width between 192 and 480 (256 by default).
 
 ## Side Effects

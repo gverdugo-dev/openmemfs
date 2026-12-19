@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { webModules } from '#/modules/web'
-import { filesQuery, foldersQuery } from '#/lib/queries'
+import { useMemo } from 'react'
+import { hidingOf, useShowHidden } from '#/lib/hidden'
+import { filesQuery, foldersQuery, tagsQuery } from '#/lib/queries'
 import type { Place } from '#/lib/place'
 import { ContextMenuHost } from './ContextMenu'
 import { FilePage } from './FilePage'
@@ -19,8 +21,11 @@ const pages = webModules.flatMap((m) => m.pages ?? [])
 
 /** The sidebar on the left and, on the right, a module page, search, the guides, tags and categories, a folder, a file, or the home. */
 export function Workspace({ place }: { place: Place }) {
-  const { data: entries = [] } = useQuery(filesQuery)
-  const { data: folders = [] } = useQuery(foldersQuery)
+  const [showHidden, setShowHidden] = useShowHidden()
+  const { data: entries = [] } = useQuery(filesQuery(showHidden))
+  const { data: folders = [] } = useQuery(foldersQuery(showHidden))
+  const { data: tags = [] } = useQuery(tagsQuery)
+  const hiding = useMemo(() => hidingOf(tags), [tags])
 
   const page = pages.find((p) => p.id === place.page)
   const sidebar = useSidebarLayout()
@@ -33,7 +38,14 @@ export function Workspace({ place }: { place: Place }) {
       style={{ '--sidebar': `${sidebar.width}px` } as React.CSSProperties}
     >
       <div className={`relative min-h-0 max-md:max-h-[40dvh] ${sidebar.collapsed ? 'hidden' : ''}`}>
-        <Sidebar entries={entries} folders={folders} place={place} pages={pages} onCollapse={() => sidebar.setCollapsed(true)} />
+        <Sidebar
+          entries={entries}
+          folders={folders}
+          place={place}
+          pages={pages}
+          onCollapse={() => sidebar.setCollapsed(true)}
+          hidden={{ show: showHidden, onShow: setShowHidden, hiding, any: hiding.tags.size > 0 }}
+        />
         <SidebarResizer width={sidebar.width} onChange={sidebar.setWidth} />
       </div>
       <main className="relative min-h-0 overflow-y-auto">

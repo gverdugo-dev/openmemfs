@@ -38,6 +38,8 @@ export interface Tag {
   id: string
   name: string
   color: Color
+  /** Hides what carries it from the explorer, folder pages and search, until "Show hidden". */
+  hidden: boolean
   files: number
   folders: string[]
 }
@@ -57,6 +59,8 @@ export interface Filters {
   tag?: string[]
   category?: string
   prefix?: string
+  /** 'true' also lists what hidden tags hide. */
+  hidden?: 'true'
 }
 
 export class ApiError extends Error {
@@ -125,7 +129,7 @@ export const trash = {
 }
 
 export const folders = {
-  list: () => api<string[]>('GET', '/folders'),
+  list: (hidden = false) => api<string[]>('GET', `/folders${hidden ? '?hidden=true' : ''}`),
   create: (path: string) => api<{ path: string }>('POST', '/folders', { path }),
   remove: (path: string) => api<void>('DELETE', `/folders?path=${enc(path)}`),
   move: (from: string, to: string) => api<{ path: string }>('POST', '/folders/move', { from, to }),
@@ -137,7 +141,8 @@ export const folders = {
 export const tags = {
   list: () => api<Tag[]>('GET', '/tags'),
   create: (name: string, color?: Color) => api<Tag>('POST', '/tags', { name, color }),
-  update: (name: string, change: { name?: string; color?: Color }) => api<Tag>('PATCH', `/tags/${enc(name)}`, change),
+  update: (name: string, change: { name?: string; color?: Color; hidden?: boolean }) =>
+    api<Tag>('PATCH', `/tags/${enc(name)}`, change),
   remove: (name: string) => api<void>('DELETE', `/tags/${enc(name)}`),
 }
 

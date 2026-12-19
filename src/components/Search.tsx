@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import type { Filters } from '#/lib/api'
 import type { Place } from '#/lib/place'
+import { useShowHidden } from '#/lib/hidden'
 import { searchQuery, tagsQuery } from '#/lib/queries'
 import { CategorySelect } from './Categories'
 import { FileList } from './FileList'
@@ -22,7 +23,11 @@ export function Search({ place }: { place: Place }) {
   const navigate = useNavigate()
   const [text, setText] = useState(place.q ?? '')
   const filters: Filters = { q: place.q, in: place.in, tag: place.tag, category: place.category }
-  const { data: results, isFetching } = useQuery({ ...searchQuery(filters), placeholderData: keepPreviousData })
+  const [showHidden] = useShowHidden()
+  const { data: results, isFetching } = useQuery({
+    ...searchQuery({ ...filters, hidden: showHidden ? 'true' : undefined }),
+    placeholderData: keepPreviousData,
+  })
   const { data: tags = [] } = useQuery(tagsQuery)
 
   const go = (next: Partial<Place>) =>

@@ -21,6 +21,7 @@ export function coreRoutes(api: Api, { files, folders, tags, categories, organis
       tags: c.req.queries('tag'),
       categoryId: c.req.query('category'),
       withMetadata: c.req.query('metadata') === 'true',
+      includeHidden: c.req.query('hidden') === 'true',
     }
     return c.json(await files.search(search))
   })
@@ -120,10 +121,19 @@ export function coreRoutes(api: Api, { files, folders, tags, categories, organis
   })
 
   // Folders. One exists while a file is in it, or because someone created it (then it may be empty).
-  api.get('/folders', async (c) => c.json(await folders.list()))
-  api.get('/folders/tree', async (c) => c.json(await folders.tree(c.req.query('path'), c.req.query('depth'))))
+  // hidden=true also lists what hidden tags hide.
+  const includeHidden = (c: { req: { query: (k: string) => string | undefined } }) => c.req.query('hidden') === 'true'
+  api.get('/folders', async (c) => c.json(await folders.list({ includeHidden: includeHidden(c) })))
+  api.get('/folders/tree', async (c) =>
+    c.json(await folders.tree(c.req.query('path'), c.req.query('depth'), { includeHidden: includeHidden(c) })),
+  )
   api.get('/folders/contents', async (c) =>
-    c.json(await folders.contents(c.req.query('path'), { withMetadata: c.req.query('metadata') === 'true' })),
+    c.json(
+      await folders.contents(c.req.query('path'), {
+        withMetadata: c.req.query('metadata') === 'true',
+        includeHidden: includeHidden(c),
+      }),
+    ),
   )
   api.post('/folders', async (c) => {
     const { path } = await body<{ path?: unknown }>(c.req.raw)
@@ -150,12 +160,12 @@ export function coreRoutes(api: Api, { files, folders, tags, categories, organis
   // Tags, named by their name
   api.get('/tags', async (c) => c.json(await tags.list()))
   api.post('/tags', async (c) => {
-    const { name, color } = await body<{ name?: unknown; color?: unknown }>(c.req.raw)
-    return c.json(await tags.create(name as string, color), 201)
+    const { name, color, hidden } = await body<{ name?: unknown; color?: unknown; hidden?: unknown }>(c.req.raw)
+    return c.json(await tags.create(name as string, color, hidden), 201)
   })
   api.patch('/tags/:name', async (c) => {
-    const { name, color } = await body<{ name?: unknown; color?: unknown }>(c.req.raw)
-    return c.json(await tags.update(c.req.param('name'), { name, color }))
+    const { name, color, hidden } = await body<{ name?: unknown; color?: unknown; hidden?: unknown }>(c.req.raw)
+    return c.json(await tags.update(c.req.param('name'), { name, color, hidden }))
   })
   api.delete('/tags/:name', async (c) => {
     await tags.remove(c.req.param('name'))
