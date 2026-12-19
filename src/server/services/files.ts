@@ -2,7 +2,7 @@ import { type Sql, type Tables, tablesOf, type Tx } from '../db'
 import { DomainError, invalid, notFound } from '../errors'
 import { checkPath } from '../paths'
 import { checkReach, reaches } from '../caller'
-import { checkId, dropOrphanFolderTags, isUniqueViolation, likePattern, lockStructure, reachable } from './shared'
+import { checkId, dropOrphanFolderTags, isUniqueViolation, likePattern, lockStructure, reachable, unhidden } from './shared'
 import { checkFolder } from './tags'
 
 /**
@@ -88,6 +88,8 @@ export interface Search {
   categoryId?: string
   /** Give each entry its metadata, so a listing can show what an agent noted without reading every file. */
   withMetadata?: boolean
+  /** Also list what hidden tags hide. Without it they are left out, unless asked for by `prefix` or `tags`. */
+  includeHidden?: boolean
 }
 
 export interface CreateFile {
@@ -220,6 +222,7 @@ export function createFiles(sql: Sql, hooks: FileHooks = {}, tb: Tables = tables
         from ${tb.files} f
         left join ${tb.categories} c on c.id = f.category_id
         where f.deleted_at is null and starts_with(f.path, ${prefix}) and ${reachable(sql, sql`f.path`)}
+          and ${unhidden(tb, sql, sql`f.path`, sql`f.id`, { includeHidden: search.includeHidden, within: prefix, shown: tags })}
           and not exists (
             select 1 from unnest(${patterns}::text[]) as piece(pattern)
             where not ((${byName} and regexp_replace(f.path, '^.*/', '') ilike piece.pattern)

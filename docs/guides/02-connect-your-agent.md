@@ -32,7 +32,10 @@ Everything you can do in the interface, and the tools an agent needs to find its
 - **Read and write**: `read_file` (a window of lines for long files), `write_file` (create or
   replace), `edit_file` (one exact piece, or every occurrence), `append_file`, `update_file` (move,
   rename, metadata) and the trash.
-- **Organise**: folders, tags on files and folders, categories and subcategories.
+- **Organise**: folders, tags on files and folders, categories and subcategories. A tag marked
+  hidden (`update_tag` with `hidden: true`) keeps what carries it out of `get_tree`,
+  `list_folder`, `search_files`, `list_files` and `list_folders`, for what is no longer active but
+  stays for the record; `include_hidden: true` brings it back, and `read_file` reads it as ever.
 - **History**: `list_changes` (what changed since the last commit), `get_diff`,
   `commit_changes` (a folder or the whole memory, with one message), `list_commits`, and per file
   `list_versions`, `read_version`, `commit_file` and `restore_version`.

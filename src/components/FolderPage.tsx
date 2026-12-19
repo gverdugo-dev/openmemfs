@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useMemo, useState } from 'react'
 import { type Entry, folders } from '#/lib/api'
-import { folderTagsQuery, foldersQuery, searchQuery } from '#/lib/queries'
+import { folderHidden, hidingOf, useShowHidden } from '#/lib/hidden'
+import { folderTagsQuery, foldersQuery, searchQuery, tagsQuery } from '#/lib/queries'
 import { Breadcrumbs } from './Breadcrumbs'
 import { contextMenuProps, renameKeyProps } from './ContextMenu'
 import { CategoryBadge } from './Categories'
@@ -57,8 +58,12 @@ export function FolderPage({ folder, layout = 'grid' }: { folder: string; layout
   const [creating, setCreating] = useState<'file' | 'folder' | null>(null)
   const [error, setError] = useState('')
   const { data: tags = [] } = useQuery({ ...folderTagsQuery(folder), enabled: folder !== '/' })
-  const { data: entries } = useQuery(searchQuery({ prefix: folder }))
-  const { data: folderPaths = [] } = useQuery(foldersQuery)
+  const [showHidden] = useShowHidden()
+  const { data: tagList = [] } = useQuery(tagsQuery)
+  // A hidden folder that is opened shows what is in it, as the server does for its files.
+  const hiddenHere = folder !== '/' && folderHidden(hidingOf(tagList), folder)
+  const { data: entries } = useQuery(searchQuery({ prefix: folder, hidden: showHidden ? 'true' : undefined }))
+  const { data: folderPaths = [] } = useQuery(foldersQuery(showHidden || hiddenHere))
   const contents = useMemo(() => contentsOf(folder, entries ?? [], folderPaths), [folder, entries, folderPaths])
 
   async function change(action: () => Promise<unknown>) {
@@ -101,6 +106,11 @@ export function FolderPage({ folder, layout = 'grid' }: { folder: string; layout
             onRemove={(tag) => change(() => folders.untag(folder, tag))}
           />
           <p className="mt-2 text-xs text-ink-3">Every file in this folder and below carries these tags when you filter.</p>
+          {hiddenHere && (
+            <p className="mt-2 text-xs text-ink-2">
+              A hidden tag hides this folder: the explorer and search leave it out until you show hidden files.
+            </p>
+          )}
         </div>
       )}
 

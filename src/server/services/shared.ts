@@ -80,3 +80,41 @@ export function reachable(sql: Sql | Tx, column: ReturnType<Sql>) {
   if (reach === null) return sql`true`
   return sql`exists (select 1 from unnest(${reach}::text[]) as r(folder) where starts_with(${column}, r.folder))`
 }
+
+/** What a listing leaves out by default: what hidden tags hide. */
+export interface Hiding {
+  /** Show what hidden tags hide too. */
+  includeHidden?: boolean
+  /**
+   * The folder asked for. Its own hidden tags, and those of the folders above it, hide nothing:
+   * whoever opens a hidden folder wants to see what is in it.
+   */
+  within?: string
+  /** Tags the caller filters by: asking for a hidden tag shows what carries it. */
+  shown?: string[]
+}
+
+/**
+ * A condition true for what no hidden tag hides, for a `where` clause: a path under no folder
+ * with a hidden tag and, given its id, a file with no hidden tag of its own. Always true with
+ * `includeHidden`. Hiding is not access control: reading a file by its path ignores it.
+ */
+export function unhidden(
+  tb: Tables,
+  sql: Sql | Tx,
+  path: ReturnType<Sql>,
+  fileId: ReturnType<Sql> | null,
+  hiding: Hiding = {},
+) {
+  if (hiding.includeHidden) return sql`true`
+  const within = hiding.within ?? '/'
+  const shown = [...new Set((hiding.shown ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean))]
+  const byFolder = sql`exists (
+    select 1 from ${tb.folder_tags} dt join ${tb.tags} t on t.id = dt.tag_id
+    where t.hidden and starts_with(${path}, dt.folder) and not starts_with(${within}, dt.folder)
+      and lower(t.name) <> all(${shown}::text[]))`
+  if (fileId === null) return sql`not ${byFolder}`
+  return sql`not ${byFolder} and not exists (
+    select 1 from ${tb.file_tags} ft join ${tb.tags} t on t.id = ft.tag_id
+    where t.hidden and ft.file_id = ${fileId} and lower(t.name) <> all(${shown}::text[]))`
+}

@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { ApiError, type FileData, files } from '#/lib/api'
 import type { FileTab, WritePatch } from '#/lib/module'
-import { fileQuery, filesQuery } from '#/lib/queries'
+import { fileQuery } from '#/lib/queries'
 import { Breadcrumbs } from './Breadcrumbs'
 import { CategorySelect } from './Categories'
 import { notify } from './Move'
@@ -106,7 +106,7 @@ export function FilePage({ path, tab, tabs }: Props) {
     try {
       const renamed = await files.update(file!.id, { path: target, if_revision: file!.revision })
       show(renamed, false)
-      void queryClient.invalidateQueries(filesQuery)
+      void queryClient.invalidateQueries({ queryKey: ['files'] })
       void navigate({ to: '/', search: { path: renamed.path, tab }, replace: true })
     } catch (e) {
       setSaving('error')
@@ -141,7 +141,7 @@ export function FilePage({ path, tab, tabs }: Props) {
     } catch (e) {
       return notify((e as Error).message)
     }
-    void queryClient.invalidateQueries(filesQuery)
+    void queryClient.invalidateQueries({ queryKey: ['files'] })
     notify(`${file!.path} moved to the trash.`)
     void navigate({ to: '/', search: {} })
   }

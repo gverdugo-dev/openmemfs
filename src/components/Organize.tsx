@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, type ReactNode, useState } from 'react'
 import { type Category, categories, tags } from '#/lib/api'
 import type { Color } from '#/lib/colors'
 import { categoriesQuery, tagsQuery } from '#/lib/queries'
@@ -68,7 +68,11 @@ export function Organize() {
 
       <section className="mt-12 pb-24">
         <h2 className="text-2xl">Tags</h2>
-        <p className="mt-1 text-sm text-ink-2">A file carries its own tags and the tags of its folders. Renaming or recolouring a tag changes it everywhere.</p>
+        <p className="mt-1 text-sm text-ink-2">
+          A file carries its own tags and the tags of its folders. Renaming or recolouring a tag changes it everywhere. A
+          hidden tag hides what carries it from the explorer and search, for what is no longer active: the eye in the
+          sidebar shows it again.
+        </p>
         <AddForm label="New tag" onAdd={(name) => run(() => tags.create(name))} />
         <ul className="mt-4 border-t border-line">
           {tagList.map((tag) => (
@@ -80,6 +84,16 @@ export function Organize() {
                 link={{ view: 'search', tag: [tag.name] }}
                 onRename={(name) => run(() => tags.update(tag.name, { name }))}
                 onColor={(color) => run(() => tags.update(tag.name, { color }))}
+                extra={
+                  <label className="flex items-center gap-1.5 text-xs text-ink-2">
+                    <input
+                      type="checkbox"
+                      checked={tag.hidden}
+                      onChange={(e) => void run(() => tags.update(tag.name, { hidden: e.target.checked }))}
+                    />
+                    Hidden
+                  </label>
+                }
                 onDelete={() =>
                   window.confirm(`Delete the tag ${tag.name}? It comes off every file and folder.`) &&
                   void run(() => tags.remove(tag.name))
@@ -121,10 +135,12 @@ interface RowProps {
   onRename: (name: string) => Promise<void>
   onColor: (color: Color) => Promise<void>
   onDelete: () => void
+  /** More controls before Rename, like the hidden switch of a tag. */
+  extra?: ReactNode
 }
 
 /** A name in its colour that turns into a field to rename it, the colour picker, how many files use it, and delete. */
-function EditableRow({ name, color, detail, link, onRename, onColor, onDelete }: RowProps) {
+function EditableRow({ name, color, detail, link, onRename, onColor, onDelete, extra }: RowProps) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(name)
 
@@ -157,6 +173,7 @@ function EditableRow({ name, color, detail, link, onRename, onColor, onDelete }:
           </Link>
           <span className="min-w-0 flex-1 truncate text-xs text-ink-3">{detail}</span>
           <ColorPicker label={`Colour of ${name}`} value={color} onChange={onColor} />
+          {extra}
           <button
             type="button"
             className="btn btn-ghost h-8 px-2 text-xs"

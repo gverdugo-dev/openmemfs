@@ -24,7 +24,9 @@ rewriting a whole file, append_file to add at the end, and write_file to create 
 Pass if_revision (from read_file) when you write over something you read, so you never overwrite
 a change the person just made. Metadata is a JSON object per file for your own notes. Files can
 carry tags (on the file or on a folder above it) and one category or subcategory; search_files
-and list_files filter by both.
+and list_files filter by both. A hidden tag (list_tags) hides what carries it: what is no longer
+active, kept only for the record. get_tree, list_folder, list_folders, search_files and list_files
+leave it out unless include_hidden is true; never present it as current.
 
 Every save leaves a version: list_changes says what changed since the last commit, get_diff shows
 how, and commit_changes names those changes with a message when a piece of work is done.
@@ -86,6 +88,14 @@ export const fileRef = {
 }
 
 const color = z.enum(COLORS).optional().describe('a colour for the interface; one is picked from the name when left out')
+const hidden = z
+  .boolean()
+  .optional()
+  .describe('hide what carries this tag from listings, the tree and search: for what is no longer active')
+const include_hidden = z
+  .boolean()
+  .optional()
+  .describe('also show what hidden tags hide (no longer active, kept for the record); left out by default')
 
 const ifRevision = z.number().int().optional().describe('write only if the file is still at this revision')
 
@@ -111,8 +121,9 @@ export function coreTools(mcp: McpServer, { files, folders, tags, categories, or
     {
       folder: z.string().optional().describe('the folder to start from, like /notes/; the root by default'),
       depth: z.number().int().min(0).optional().describe('levels of folders to show; 0 or left out is every level'),
+      include_hidden,
     },
-    (i) => folders.tree(i.folder, i.depth),
+    (i) => folders.tree(i.folder, i.depth, { includeHidden: i.include_hidden }),
   )
   tool(
     mcp,
@@ -121,8 +132,9 @@ export function coreTools(mcp: McpServer, { files, folders, tags, categories, or
     {
       folder: z.string().optional().describe('like /notes/; the root by default'),
       with_metadata: z.boolean().optional().describe('give each file its metadata too'),
+      include_hidden,
     },
-    (i) => folders.contents(i.folder, { withMetadata: i.with_metadata }),
+    (i) => folders.contents(i.folder, { withMetadata: i.with_metadata, includeHidden: i.include_hidden }),
   )
   tool(
     mcp,
@@ -137,6 +149,7 @@ export function coreTools(mcp: McpServer, { files, folders, tags, categories, or
       category_id: z.string().optional().describe('a category or subcategory id, from list_categories'),
       limit: z.number().int().min(1).max(1000).optional().describe('at most this many files; 50 by default'),
       with_metadata: z.boolean().optional().describe('give each file its metadata too'),
+      include_hidden,
     },
     (i) =>
       files.search({
@@ -148,6 +161,7 @@ export function coreTools(mcp: McpServer, { files, folders, tags, categories, or
         categoryId: i.category_id,
         limit: i.limit ?? 50,
         withMetadata: i.with_metadata,
+        includeHidden: i.include_hidden,
       }),
   )
   tool(
@@ -162,6 +176,7 @@ export function coreTools(mcp: McpServer, { files, folders, tags, categories, or
       category_id: z.string().optional().describe('a category or subcategory id, from list_categories'),
       limit: z.number().int().min(1).max(1000).optional().describe('at most this many files'),
       with_metadata: z.boolean().optional().describe('give each file its metadata too'),
+      include_hidden,
     },
     (i) =>
       files.search({
@@ -172,6 +187,7 @@ export function coreTools(mcp: McpServer, { files, folders, tags, categories, or
         categoryId: i.category_id,
         limit: i.limit,
         withMetadata: i.with_metadata,
+        includeHidden: i.include_hidden,
       }),
   )
   tool(
@@ -279,7 +295,13 @@ export function coreTools(mcp: McpServer, { files, folders, tags, categories, or
     (i) => files.emptyTrash(i.id),
   )
 
-  tool(mcp, 'list_folders', 'List every folder as a flat list of paths, empty ones included, like /notes/. get_tree shows them nested, with file counts.', {}, () => folders.list())
+  tool(
+    mcp,
+    'list_folders',
+    'List every folder as a flat list of paths, empty ones included, like /notes/. get_tree shows them nested, with file counts.',
+    { include_hidden },
+    (i) => folders.list({ includeHidden: i.include_hidden }),
+  )
   tool(
     mcp,
     'create_folder',
@@ -335,14 +357,22 @@ export function coreTools(mcp: McpServer, { files, folders, tags, categories, or
     tags.untagFolder(i.folder, i.tag),
   )
 
-  tool(mcp, 'list_tags', 'List every tag, with its colour, how many files and which folders carry it.', {}, () => tags.list())
-  tool(mcp, 'create_tag', 'Create a tag, with a colour.', { name: z.string(), color }, (i) => tags.create(i.name, i.color))
+  tool(
+    mcp,
+    'list_tags',
+    'List every tag, with its colour, whether it is hidden, how many files and which folders carry it.',
+    {},
+    () => tags.list(),
+  )
+  tool(mcp, 'create_tag', 'Create a tag, with a colour.', { name: z.string(), color, hidden }, (i) =>
+    tags.create(i.name, i.color, i.hidden),
+  )
   tool(
     mcp,
     'update_tag',
-    'Rename a tag everywhere it is used, change its colour, or both.',
-    { name: z.string(), new_name: z.string().optional(), color },
-    (i) => tags.update(i.name, { name: i.new_name, color: i.color }),
+    'Rename a tag everywhere it is used, change its colour, or hide or show what carries it.',
+    { name: z.string(), new_name: z.string().optional(), color, hidden },
+    (i) => tags.update(i.name, { name: i.new_name, color: i.color, hidden: i.hidden }),
   )
   tool(mcp, 'delete_tag', 'Delete a tag and take it off every file and folder.', { name: z.string() }, (i) =>
     tags.remove(i.name),

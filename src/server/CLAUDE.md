@@ -16,6 +16,7 @@ The server side of openmemfs: one Hono app that mounts the core REST routes unde
 
 ## Invariants
 - [app.ts:createApp] module ids are unique; author is a non-empty string of at most 200 characters; reach is null or a list of strings that start and end with `/`; core sets reach to null.
+- [api.ts] `hidden=true` on `GET /api/files`, `/folders`, `/folders/tree` and `/folders/contents` is `includeHidden`; [mcp.ts] `include_hidden` on `get_tree`, `list_folder`, `search_files`, `list_files` and `list_folders`, and `hidden` on `create_tag` and `update_tag`; the instructions tell agents never to present hidden things as current.
 - [app.ts:onError] a `DomainError` maps through `statusOf`; anything else is 500 `{error:'internal error'}`.
 - [guard.ts:requestGuard] 403 when the host is not allowed (loopback by default, or `*`), when `sec-fetch-site` is `cross-site` or the Origin host differs; 413 over `MAX_BODY_BYTES` (4 MiB default); 415 when a body is not `application/json`. Refusals are `{error, code:'refused'}`.
 - [http.ts:body] a body must be a JSON object; an empty body reads as `{}`.

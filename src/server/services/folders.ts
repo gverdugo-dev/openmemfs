@@ -2,7 +2,7 @@ import { DomainError, invalid, notFound } from '../errors'
 import { type Sql, type Tables, tablesOf } from '../db'
 import { caller, checkReach, reaches } from '../caller'
 import { type Entry, type Files, trashFolder } from './files'
-import { lockStructure, reachable } from './shared'
+import { type Hiding, lockStructure, reachable, unhidden } from './shared'
 import { checkFolder } from './tags'
 
 /** A folder in the tree, with the folders under it. */
@@ -35,14 +35,20 @@ export interface FolderContents {
  * on the way to them.
  */
 export function createFolders(sql: Sql, files: Files, tb: Tables = tablesOf(sql)) {
-  /** A folder that exists for the caller: every folder, and the paths of the files under it. */
-  async function existing(raw: unknown) {
+  /**
+   * A folder that exists for the caller: every folder, and the paths of the files under it,
+   * without what hidden tags hide unless `includeHidden`. The folder asked for shows even when
+   * hidden, with what is in it.
+   */
+  async function existing(raw: unknown, includeHidden?: boolean) {
     const path = raw === undefined || raw === null || raw === '' ? '/' : checkFolder(raw)
+    const hiding: Hiding = { includeHidden, within: path }
     const [all, rows] = await Promise.all([
-      folders.list(),
+      folders.list(hiding),
       sql<{ path: string }[]>`
-        select path from ${tb.files}
-        where deleted_at is null and starts_with(path, ${path}) and ${reachable(sql, sql`path`)}`,
+        select f.path from ${tb.files} f
+        where f.deleted_at is null and starts_with(f.path, ${path}) and ${reachable(sql, sql`f.path`)}
+          and ${unhidden(tb, sql, sql`f.path`, sql`f.id`, hiding)}`,
     ])
     if (path !== '/' && !all.includes(path)) throw notFound(`no folder ${path}`)
     return { path, all, paths: rows.map((r) => r.path) }
@@ -54,13 +60,16 @@ export function createFolders(sql: Sql, files: Files, tb: Tables = tablesOf(sql)
     all.filter((f) => f !== folder && f.startsWith(folder) && !f.slice(folder.length, -1).includes('/'))
 
   const folders = {
-    /** Every folder, with its trailing slash, sorted. */
-    async list(): Promise<string[]> {
+    /**
+     * Every folder, with its trailing slash, sorted. Without `includeHidden`, a folder a hidden
+     * tag hides is left out, and so is one that holds only hidden files.
+     */
+    async list(hiding: Hiding = {}): Promise<string[]> {
       const rows = await sql<{ path: string }[]>`
-        select path from ${tb.folders} where ${reachable(sql, sql`path`)}
+        select d.path from ${tb.folders} d where ${reachable(sql, sql`d.path`)} and ${unhidden(tb, sql, sql`d.path`, null, hiding)}
         union
-        select left(path, length(path) - position('/' in reverse(path)) + 1) from ${tb.files}
-        where deleted_at is null and ${reachable(sql, sql`path`)}`
+        select left(f.path, length(f.path) - position('/' in reverse(f.path)) + 1) from ${tb.files} f
+        where f.deleted_at is null and ${reachable(sql, sql`f.path`)} and ${unhidden(tb, sql, sql`f.path`, sql`f.id`, hiding)}`
       const all = new Set<string>()
       // The folders a caller reaches are there even with nothing in them yet, with the way to them.
       for (const path of [...rows.map((r) => r.path), ...(caller().reach ?? [])]) {
@@ -72,12 +81,13 @@ export function createFolders(sql: Sql, files: Files, tb: Tables = tablesOf(sql)
 
     /**
      * The layout of the memory: the folders under a folder, nested, each with how many files it
-     * holds at any depth. `depth` levels at most; 0 or left out is every level.
+     * holds at any depth. `depth` levels at most; 0 or left out is every level. What hidden tags
+     * hide is left out of the folders and the counts, unless `includeHidden`.
      */
-    async tree(raw?: unknown, rawDepth?: unknown): Promise<TreeFolder> {
+    async tree(raw?: unknown, rawDepth?: unknown, options: { includeHidden?: boolean } = {}): Promise<TreeFolder> {
       const depth = rawDepth === undefined || rawDepth === null || rawDepth === '' ? 0 : Number(rawDepth)
       if (!Number.isInteger(depth) || depth < 0) throw invalid('depth must be 0 (every level) or a positive integer')
-      const { path, all, paths } = await existing(raw)
+      const { path, all, paths } = await existing(raw, options.includeHidden)
       const build = (folder: string, level: number): TreeFolder => ({
         path: folder,
         name: nameOf(folder),
@@ -87,10 +97,13 @@ export function createFolders(sql: Sql, files: Files, tb: Tables = tablesOf(sql)
       return build(path, 0)
     },
 
-    /** What one folder holds: the folders right under it, with their file counts, and its own files. */
-    async contents(raw?: unknown, options: { withMetadata?: boolean } = {}): Promise<FolderContents> {
-      const { path, all, paths } = await existing(raw)
-      const entries = await files.search({ prefix: path, withMetadata: options.withMetadata })
+    /**
+     * What one folder holds: the folders right under it, with their file counts, and its own
+     * files. What hidden tags hide is left out, unless `includeHidden`.
+     */
+    async contents(raw?: unknown, options: { withMetadata?: boolean; includeHidden?: boolean } = {}): Promise<FolderContents> {
+      const { path, all, paths } = await existing(raw, options.includeHidden)
+      const entries = await files.search({ prefix: path, withMetadata: options.withMetadata, includeHidden: options.includeHidden })
       return {
         path,
         folders: childrenOf(all, path).map((f) => ({ path: f, name: nameOf(f), files: under(paths, f) })),

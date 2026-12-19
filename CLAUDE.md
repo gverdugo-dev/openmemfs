@@ -147,11 +147,18 @@ at a database with data.
   subcategory) and `color`. Two levels, enforced in the service. Names are unique per level, ignoring case.
   `files.category_id` points at one, `on delete set null`; deleting a category deletes its
   subcategories. Filtering by a category also finds the files of its subcategories.
-- **`tags`**: `id`, `name` (unique, ignoring case), `color`. **`file_tags`** (`file_id`, `tag_id`) and
+- **`tags`**: `id`, `name` (unique, ignoring case), `color`, `hidden`. **`file_tags`** (`file_id`, `tag_id`) and
   **`folder_tags`** (`folder` with its trailing slash, `tag_id`) relate them. Folders are not rows,
   so a folder tag is keyed by its path; it applies to every file under the folder when filtering
   (`folder_tags` in a file). Tagging a folder needs the folder to exist. Tags are addressed by name in
   the API and the tools, categories by id.
+- **Hidden tags**: a tag with `hidden` hides what carries it (on the file, or on a folder above
+  it) from listings, the tree and search, for what is no longer active but is kept. Folders that
+  hold only hidden files disappear too. `hidden=true` in the API and `include_hidden` in the
+  tools bring it back; so do asking for the hidden folder itself (`prefix`, `path`: what is inside
+  shows) and filtering by the hidden tag. Hiding is not access control: reading and writing a file
+  by its path or id ignore it, and internal callers (history commits, backlinks) include hidden
+  files. The rule is `unhidden()` in `services/shared.ts`.
 - **Colours**: every tag, category and subcategory has one of the palette in `src/lib/colors.ts`
   (gray, brown, orange, yellow, green, blue, purple, pink, red). Without one, a new label gets a
   colour from its name, always the same for the same name.
@@ -179,7 +186,7 @@ it belongs in a module or in the deployment.
 
 ```
 GET    /api/organisation                          get_organisation (written from the template if missing)
-GET    /api/files?prefix&q&in&words&limit&tag&tag&category&metadata=true   list_files, search_files (words=true)
+GET    /api/files?prefix&q&in&words&limit&tag&tag&category&metadata=true&hidden=true   list_files, search_files (words=true)
 GET    /api/files/by-path?path=/a.md&offset&limit read_file       (offset and limit: a window of lines)
 GET    /api/files/:id?offset&limit                read_file
 PUT    /api/files/by-path                         write_file      { path, content, metadata?, if_absent?, if_revision? }
@@ -195,9 +202,9 @@ DELETE /api/trash                                 empty_trash
 PUT    /api/files/:id/category                    set_file_category  { category_id | null }
 POST   /api/files/:id/tags                        tag_file        { tag }
 DELETE /api/files/:id/tags/:tag                   untag_file
-GET    /api/folders                               list_folders    (empty ones included)
-GET    /api/folders/tree?path=/a/&depth=          get_tree        (nested, with file counts)
-GET    /api/folders/contents?path=/a/&metadata    list_folder     (its folders and its own files)
+GET    /api/folders?hidden=true                   list_folders    (empty ones included)
+GET    /api/folders/tree?path=/a/&depth=&hidden=  get_tree        (nested, with file counts)
+GET    /api/folders/contents?path=/a/&metadata&hidden=  list_folder  (its folders and its own files)
 POST   /api/folders                               create_folder   { path }
 POST   /api/folders/move                          move_folder     { from, to } (with everything in it)
 DELETE /api/folders?path=/a/&recursive=true       delete_folder   (empty, or with recursive its files to the trash)
@@ -205,8 +212,8 @@ GET    /api/folders/tags?folder=/a/               (read_file shows folder_tags)
 POST   /api/folders/tags                          tag_folder      { folder, tag }
 DELETE /api/folders/tags?folder=&tag=             untag_folder
 GET    /api/tags                                  list_tags
-POST   /api/tags                                  create_tag      { name, color? }
-PATCH  /api/tags/:name                            update_tag      { name?, color? }
+POST   /api/tags                                  create_tag      { name, color?, hidden? }
+PATCH  /api/tags/:name                            update_tag      { name?, color?, hidden? }
 DELETE /api/tags/:name                            delete_tag
 GET    /api/categories                            list_categories
 POST   /api/categories                            create_category { name, parent_id?, color? }
@@ -328,6 +335,9 @@ reading. The tokens live in `src/styles.css`; use them by name (`text-ink`, `bg-
 - **The sidebar** is dragged wider or narrower by its right edge (192 to 480 px, double-click
   resets to 256) and folds away with its button or Cmd+\ (Ctrl+\); both are remembered in
   `localStorage` (`sidebar-width`, `sidebar-collapsed`), read inside try/catch.
+- **Hidden things** stay out of the explorer, folder pages and search until the eye button in the
+  sidebar (shown only when some tag is hidden) brings them back, dimmed; the choice is remembered
+  in `localStorage` (`show-hidden`, `src/lib/hidden.ts`). Organize has the Hidden switch of each tag.
 - **Every file and folder row** (explorer and folder page) is draggable, opens the context menu
   on right-click (or the context-menu key) and renames with F2: spread `contextMenuProps` and
   `renameKeyProps` from `ContextMenu.tsx` next to `dragProps`. The menu's actions call the same
@@ -355,6 +365,7 @@ A single TanStack Start app over one Postgres. The browser editor, the REST API 
 - Paths are absolute, at most 1024 characters, with no trailing `/` and no empty, `.` or `..` segment ([src/server/paths.ts:checkPath]); a path is unique only among live files ([migrations/0006_trash.sql:files_live_path]).
 - Modules write files only through the services passed in `ModuleContext.services`, never with their own SQL on `files` ([src/server/module.ts:ModuleContext]).
 - The array order of [src/modules/server.ts:serverModules] sets migration order (after the core) and the order of `afterWrite` hooks.
+- What a hidden tag hides is left out of listings, the tree and search unless asked for, and never out of a read or a write by path or id ([src/server/services/shared.ts:unhidden]).
 - Domain errors map to HTTP status by code: `invalid` 400, `not_found` 404, `conflict` and `stale` 409 ([src/server/errors.ts:statusOf]).
 - A write that carries `if_revision` different from the current revision fails with `stale` ([src/server/services/files.ts:lock]).
 - `/organisation.md` cannot be moved, renamed or deleted, and is created from a template when missing ([src/server/services/files.ts:update|remove], [src/server/services/organisation.ts:read]).
@@ -364,7 +375,7 @@ A single TanStack Start app over one Postgres. The browser editor, the REST API 
 - Postgres: tables `files`, `folders`, `tags`, `file_tags`, `folder_tags`, `categories`, `file_versions`, `suggestions_items` and the control table `openmemfs_migrations`, in `DATABASE_SCHEMA` (default `public`).
 - On the first request the server connects, applies pending migrations unless `MIGRATE_ON_START=false`, and seeds `/organisation.md` ([src/server/instance.ts:start]).
 - Structural writes take `pg_advisory_xact_lock(4206573354)`; migrations take `pg_advisory_xact_lock(4206573353)`.
-- The browser stores UI preferences in localStorage (`theme`, `sidebar-width`, `sidebar-collapsed`, `content-mode`).
+- The browser stores UI preferences in localStorage (`theme`, `sidebar-width`, `sidebar-collapsed`, `content-mode`, `show-hidden`).
 
 ## System Verification
 - Run: `bun run check` (`tsc --noEmit && bun test`; database tests need a reachable Postgres, see Commands above).

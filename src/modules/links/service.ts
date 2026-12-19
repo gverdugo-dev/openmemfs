@@ -84,7 +84,8 @@ export function createLinks(files: Files) {
 
     /** Who links to a file, by path and relation. */
     async backlinks(file: File): Promise<Backlink[]> {
-      const entries = await files.search({ withMetadata: true })
+      // A hidden file that links here still links here.
+      const entries = await files.search({ withMetadata: true, includeHidden: true })
       const out: Backlink[] = []
       for (const entry of entries) {
         for (const [rel, ids] of Object.entries(linksOf(entry.metadata))) {

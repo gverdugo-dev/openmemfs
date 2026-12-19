@@ -89,7 +89,8 @@ export const history: ServerModule = {
         const file = await files.getByPath(path).catch(() => null)
         if (file) return new Map([[file.id, file.path]])
       }
-      const entries = await files.search({ prefix: path.endsWith('/') ? path : `${path}/` })
+      // Hidden files are versioned and committed like any other.
+      const entries = await files.search({ prefix: path.endsWith('/') ? path : `${path}/`, includeHidden: true })
       return new Map(entries.map((e) => [e.id, e.path]))
     }
 

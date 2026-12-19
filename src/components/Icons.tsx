@@ -90,6 +90,23 @@ export function TrashIcon({ className = 'size-4' }: { className?: string }) {
 }
 
 /** A panel with its left column: the button that folds and unfolds the sidebar. */
+/** Shown when hidden things are shown; crossed out when they are not. */
+export function EyeIcon({ off = false, className = 'size-4' }: { off?: boolean; className?: string }) {
+  return off ? (
+    <svg {...base} className={className}>
+      <path d="M10.73 5.08A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.67 2.68" />
+      <path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.39-1.61" />
+      <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+      <path d="m2 2 20 20" />
+    </svg>
+  ) : (
+    <svg {...base} className={className}>
+      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  )
+}
+
 export function PanelIcon({ className = 'size-4' }: { className?: string }) {
   return (
     <svg {...base} className={className}>
